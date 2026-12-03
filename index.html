@@ -704,6 +704,10 @@
     var aoVivo = d.rodada_ao_vivo && d.rodada_ao_vivo >= ini && d.rodada_ao_vivo <= fim ? d.rodada_ao_vivo : null;
     var restantes = d.fim_de_jogo ? 0 : Math.max(0, fim - Math.max(d.ultima_fechada, ini - 1));
     var encerrado = d.fim_de_jogo || d.ultima_fechada >= fim;
+    // 03/12: os jogos da última rodada acabaram, mas o Cartola ainda não oficializou os pontos
+    // (o robô marca a rodada como "provisorio"). O placar pode mexer uns décimos até lá,
+    // então o site mostra o fim da disputa sem cravar o campeão.
+    var naoOficial = encerrado && Object.values((d.escalacoes || {})[fim] || {}).some(function (x) { return x.provisorio; });
     // 06/11: rodadas que ainda contam para virar. Com rodada rolando, a diferença para o líder já
     // inclui a parcial dela, então ela não entra na divisão: ficam só as rodadas depois dela.
     var paraVirar = aoVivo ? Math.max(0, fim - aoVivo) : restantes;
@@ -719,7 +723,7 @@
     // Status
     var st = el("status"), stTxt;
     st.className = "status";
-    if (encerrado) { st.classList.add("fim"); stTxt = "Disputa encerrada"; }
+    if (encerrado) { st.classList.add("fim"); stTxt = naoOficial ? "Jogos encerrados · aguardando o Cartola" : "Disputa encerrada"; }
     else if (aoVivo) { st.classList.add("vivo"); stTxt = "Rodada " + aoVivo + " rolando agora"; }
     else if (d.status_mercado === 1) {
       st.classList.add("aberto");
@@ -752,6 +756,7 @@
     var selo;
     if (fechadas === 0 && !aoVivo) selo = '<span class="selo empate">Começa na rodada 29</span>';
     else if (empatados.length > 1) selo = '<span class="selo empate">Empate na ponta</span>';
+    else if (naoOficial) selo = '<span class="selo">Na frente · falta o Cartola oficializar</span>';
     else if (encerrado) selo = '<span class="selo">Campeão · leva a camisa</span>';
     else selo = '<span class="selo">1º lugar</span>';
     var valor = fmt(lider.vivo).split(",");
@@ -763,6 +768,7 @@
 
     // Caça
     el("caca-info").textContent =
+      naoOficial ? "Jogos encerrados · placar ainda não oficial" :
       encerrado ? "Placar final" :
       aoVivo ? (paraVirar > 0 ? paraVirar + (paraVirar === 1 ? " rodada" : " rodadas") + " e o resto desta para virar" : "Só o resto desta rodada para virar") :
       restantes > 0 ? restantes + (restantes === 1 ? " rodada" : " rodadas") + " para virar" : "";
@@ -772,6 +778,7 @@
       var pct = lider.vivo > 0 ? Math.max(0, Math.min(100, (t.vivo / lider.vivo) * 100)) : 100;
       var frase;
       if (diff < 0.005) frase = "Empatado com o líder. Qualquer ponto a mais assume a ponta.";
+      else if (naoOficial) frase = "Está <b>" + fmt(diff) + "</b> pontos atrás, e o Cartola ainda pode ajustar a pontuação da rodada.";
       else if (encerrado) frase = "Terminou <b>" + fmt(diff) + "</b> pontos atrás.";
       else if (porRodada == null) frase = "Para passar, precisa somar <b>" + fmt(diff + 0.01) + "</b> pontos a mais que o " + esc(lider.nome) + " no que falta desta rodada.";
       else frase = "Para passar, precisa somar <b>" + fmt(diff + 0.01) + "</b> pontos a mais que o " + esc(lider.nome) + " até a rodada " + fim + ". Dá uns <b>" + fmtCurto(porRodada) + "</b> a mais por rodada" + (aoVivo ? ", fora o que ainda rola nesta" : "") + ".";
@@ -786,6 +793,7 @@
 
     renderEscalou(d, encerrado);
     renderChance(d, encerrado);
+    if (naoOficial) el("chance-info").textContent = "Placar ainda não oficial";   // 03/12
     renderRodada(d, times[0].id);
     renderGrafico(d, aoVivo);
     renderTabela(d, aoVivo);
@@ -897,7 +905,9 @@
     var dados = esc_[rodadaSel] || {};
     var aoVivo = Object.values(dados).some(function (x) { return x.ao_vivo; });
     el("rodada-titulo").textContent = aoVivo ? "Rodada " + rodadaSel + " ao vivo" : "Resumo da rodada " + rodadaSel;
-    el("rodada-info").textContent = rodadaSel < d.rodada_inicio ? "Aquecimento, não conta na disputa" : (aoVivo ? "Parcial, muda a cada 20 min" : "Pontos oficiais");
+    // 03/12: última rodada fechada "em campo" (jogos encerrados, Cartola ainda sem oficializar)
+    var provisorio = Object.values(dados).some(function (x) { return x.provisorio; });
+    el("rodada-info").textContent = rodadaSel < d.rodada_inicio ? "Aquecimento, não conta na disputa" : (aoVivo ? "Parcial, muda a cada 20 min" : (provisorio ? "Jogos encerrados · Cartola ainda não oficializou" : "Pontos oficiais"));
 
     // Prêmios
     var ids = Object.keys(dados);
